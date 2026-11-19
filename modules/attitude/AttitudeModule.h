@@ -1,0 +1,32 @@
+#ifndef JJCOM_MODULES_ATTITUDE_ATTITUDEMODULE_H
+#define JJCOM_MODULES_ATTITUDE_ATTITUDEMODULE_H
+
+#include <memory>
+
+#include "core/module/IModule.h"
+
+namespace jjcom::modules::attitude {
+
+class AttitudeViewModel;
+
+/// 姿态仪表模块：向 QML 注册 AttitudeViewModel（N200Pro 惯导接入）
+class AttitudeModule : public jjcom::core::IModule {
+public:
+    AttitudeModule();
+    ~AttitudeModule() override;
+
+    QString moduleId() const override { return QStringLiteral("attitude"); }
+    QString displayName() const override { return QStringLiteral("姿态仪表"); }
+    QString iconText() const override { return QStringLiteral("ATT"); }
+    int order() const override { return 55; }
+    QUrl pageSource() const override;
+    bool initialize(jjcom::core::AppContext &ctx) override;
+    void shutdown() override;
+
+private:
+    std::unique_ptr<AttitudeViewModel> m_viewModel;
+};
+
+} // namespace jjcom::modules::attitude
+
+#endif // JJCOM_MODULES_ATTITUDE_ATTITUDEMODULE_H
