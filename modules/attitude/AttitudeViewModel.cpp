@@ -59,6 +59,12 @@ AttitudeViewModel::AttitudeViewModel(jjcom::core::CommunicationDriverFactory *fa
                 this, &AttitudeViewModel::onDriverError);
         connect(m_driver, &jjcom::core::ICommunicationDriver::dataReceived,
                 this, &AttitudeViewModel::onDriverBytes);
+        // 驱动的每一次状态迁移都同步到数据监控，避免"连过又断"这类状态漏记
+        connect(m_driver, &jjcom::core::ICommunicationDriver::stateChanged,
+                this, [this](jjcom::core::ConnectionState state, const QString &detail) {
+                    if (m_traffic)
+                        m_traffic->publishState(m_driverKey, state, detail);
+                });
     }
 
     m_uiTimer.setInterval(kUiIntervalMs);

@@ -56,8 +56,8 @@ Item {
                         enabled: !TcpServerViewModel.listening
                         inputMethodHints: Qt.ImhDigitsOnly
                         onTextChanged: {
-                            const value = parseInt(text)
-                            if (!isNaN(value))
+                            const value = parseInt(text)   // 字符串转整型
+                            if (!isNaN(value))             // NaN（空串/输入中途）时保持原端口不动
                                 TcpServerViewModel.port = value
                         }
                     }
@@ -94,9 +94,12 @@ Item {
                     AppComboBox {
                         Layout.preferredWidth: 200
                         model: ["全部客户端"].concat(TcpServerViewModel.clients)
-                        currentIndex: TcpServerViewModel.targetIndex
+                        // concat 把字符串数组和 C++ 给的客户端名数组拼成一份新数组；
+                        // 每次 clients 变化都会重算，等于整份模型重建
+                        currentIndex: TcpServerViewModel.targetIndex   // 下标由 C++ 保存，QML 只做展示
                         enabled: TcpServerViewModel.listening
                         onActivated: (index) => TcpServerViewModel.targetIndex = index
+                        // 选完回写 C++，C++ 再发 targetIndexChanged 校正 currentIndex（同值不会二次触发）
                     }
 
                     Item { Layout.fillWidth: true }

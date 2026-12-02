@@ -47,11 +47,13 @@ Item {
                 LabelText { text: "监控对象"; bold: true }
 
                 Repeater {
-                    model: MonitorViewModel.sources
+                    model: MonitorViewModel.sources          // 已注册的通信会话 key 列表
 
                     AppCheckBox {
                         text: modelData
                         checked: MonitorViewModel.selectedKeys.indexOf(modelData) >= 0
+                        // 勾选状态不存委托内部，而是从 ViewModel 的已选集合反查：
+                        // 集合变化 → 所有委托重新求值，保证新增会话/外部改动时界面一致
                         onToggled: MonitorViewModel.setKeySelected(modelData, checked)
                     }
                 }
@@ -127,7 +129,7 @@ Item {
                     spacing: Theme.sp3
 
                     Text {
-                        text: "最近 60 秒速率"
+                        text: "最近 " + MonitorViewModel.windowSeconds + " 秒速率"
                         color: Theme.textPrimary
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsBody
@@ -141,6 +143,7 @@ Item {
                         color: Theme.success
                     }
                     Text { text: "RX"; color: Theme.textSecondary; font.family: Theme.fontUi; font.pixelSize: Theme.fsCaption }
+                    // QML 的属性之间可以用分号隔开写在一行，等价于分行；这里密集的图例用它省版面
                     Rectangle {
                         Layout.preferredWidth: 10
                         Layout.preferredHeight: 10
@@ -165,9 +168,10 @@ Item {
                         Connections {
                             target: MonitorViewModel
                             function onHistoryChanged() { chart.requestPaint() }
+                            // Canvas 不参与属性绑定，数据变了必须显式重绘，否则曲线停住不动
                         }
                         onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
+                        onHeightChanged: requestPaint()   // 尺寸变化也得重画，否则缩放后是空白/错位
 
                         onPaint: {
                             var ctx = getContext("2d")
@@ -183,7 +187,12 @@ Item {
 
                             var maxVal = 1
                             for (var i = 0; i < rx.length; ++i) {
-                                maxVal = Math.max(maxVal, rx[i], tx[i])
+                                var rv = Number(rx[i])   // QVariantList 取出来是 QVariant，先转 JS 数字
+                                var tv = Number(tx[i])
+                                if (isFinite(rv))        // 挡住 NaN/Infinity，否则 maxVal 变 NaN，整张图全废
+                                    maxVal = Math.max(maxVal, rv)
+                                if (isFinite(tv))
+                                    maxVal = Math.max(maxVal, tv)
                             }
 
                             // 网格
@@ -199,15 +208,21 @@ Item {
 
                             var stepX = (w - pad * 2) / Math.max(1, rx.length - 1)
 
-                            function drawLine(values, color) {
+                            function drawLine(values, color) {   // onPaint 内部定义的闭包，能直接用外层算好的
+                                                                 // ctx / maxVal / stepX / pad / h，不用一路传参
                                 if (values.length === 0)
                                     return
                                 ctx.strokeStyle = color
                                 ctx.lineWidth = 2
                                 ctx.beginPath()
                                 for (var k = 0; k < values.length; ++k) {
+                                    var v = Number(values[k])
+                                    if (!isFinite(v) || v < 0)
+                                        v = 0
                                     var x = pad + stepX * k
-                                    var y = h - pad - (h - pad * 2) * (values[k] / maxVal)
+                                    var y = h - pad - (h - pad * 2) * (v / maxVal)
+                                    // 钳在绘图区内：0 值只落在底部基线上，绝不越过基线往下画
+                                    y = Math.max(pad, Math.min(h - pad, y))
                                     if (k === 0)
                                         ctx.moveTo(x, y)
                                     else
@@ -284,6 +299,7 @@ Item {
                                 Layout.preferredWidth: 70
                                 text: modelData.stateText
                                 color: modelData.state === 2 ? Theme.success : Theme.textMuted
+                                // state 是 C++ 枚举转过来的整数：2 = 已连接。QML 拿不到枚举名，只能比较数字
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsCaption
                             }

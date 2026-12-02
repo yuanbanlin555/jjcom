@@ -19,6 +19,7 @@ void GlobalTrafficService::registerDriverKey(const QString &driverKey)
 
 void GlobalTrafficService::unregisterDriverKey(const QString &driverKey)
 {
+    m_lastStates.remove(driverKey);
     if (m_subs.remove(driverKey) > 0)
         emit driverKeysChanged();
 }
@@ -26,6 +27,14 @@ void GlobalTrafficService::unregisterDriverKey(const QString &driverKey)
 QStringList GlobalTrafficService::registeredDriverKeys() const
 {
     return m_subs.keys();
+}
+
+QPair<int, QString> GlobalTrafficService::lastState(const QString &driverKey) const
+{
+    const auto it = m_lastStates.constFind(driverKey);
+    if (it == m_lastStates.constEnd())
+        return qMakePair(-1, QString());
+    return it.value();
 }
 
 int GlobalTrafficService::subscribe(const QString &driverKey, SignalType type,
@@ -77,6 +86,7 @@ void GlobalTrafficService::publishBytes(const QString &driverKey, qint64 channel
 void GlobalTrafficService::publishState(const QString &driverKey, jjcom::core::ConnectionState state,
                                         const QString &detail)
 {
+    m_lastStates.insert(driverKey, qMakePair(static_cast<int>(state), detail));
     emit trafficState(driverKey, static_cast<int>(state), detail);
 
     auto it = m_subs.find(driverKey);

@@ -39,9 +39,9 @@ Item {
 
                 AppTextField {
                     Layout.preferredWidth: 200
-                    text: TcpClientViewModel.host
+                    text: TcpClientViewModel.host        // 单向：C++ 值 → 输入框
                     enabled: !TcpClientViewModel.connected
-                    onTextChanged: TcpClientViewModel.host = text
+                    onTextChanged: TcpClientViewModel.host = text   // 反向回写；值相同时不会再触发，所以不会死循环
                 }
 
                 LabelText { text: "端口" }
@@ -52,8 +52,8 @@ Item {
                     enabled: !TcpClientViewModel.connected
                     inputMethodHints: Qt.ImhDigitsOnly
                     onTextChanged: {
-                        const value = parseInt(text)
-                        if (!isNaN(value))
+                        const value = parseInt(text)   // 输入框里是字符串，端口要的是整型
+                        if (!isNaN(value))             // 空串或半截输入会得到 NaN，必须挡掉，否则 C++ 侧收到非法值
                             TcpClientViewModel.port = value
                     }
                 }

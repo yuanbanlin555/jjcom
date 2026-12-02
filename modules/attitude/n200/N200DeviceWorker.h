@@ -39,47 +39,51 @@ public:
     jjcom::core::ICommunicationDriver *driver() const { return m_driver; }
 
 public slots:
-    void openPort(const QString &name, qint32 baud);
+    // 声明成 slot：既能在本线程被直接调用，也能被 invokeMethod 跨线程排队调用
+    void openPort(const QString &name, qint32 baud);   // 打开串口 + 自动下发配置命令
     void closePort();
-    void writeData(const QByteArray &data);
+    void writeData(const QByteArray &data);            // 直接写 ASCII 命令
 
     /// CONFIG ATT RST 3：自动校平（执行时模块必须静止）
     void levelAttitude();
 
 signals:
+    // 三种"与 FDI 同构"的原始数据，保留给以后需要细节的消费方
     void imuDataReady(MsgIMU_t data);
     void ahrsDataReady(MsgAHRS_t data);
     void insgpsDataReady(MsgINSGPS_t data);
-    void navFrameReady(NavFrame frame);
+    void navFrameReady(NavFrame frame);   // 姿态页只消费这一个（设备无关）
 
-    void rawRxData(const QByteArray &data);
+    void rawRxData(const QByteArray &data);   // 原始字节，转发给监控页统计
     void rawTxData(const QByteArray &data);
 
-    void asciiLog(const QString &line);
-    void cmdAck();
+    void asciiLog(const QString &line);   // 模块的 ASCII 回应，进"模块消息"区
+    void cmdAck();                        // 配置命令被确认
     void cmdError();
 
-    void portOpened(bool success, const QString &msg);
+    void portOpened(bool success, const QString &msg);   // 打开结果（异步回报）
     void portClosed();
     void statusMessage(const QString &msg);
 
 private slots:
     void onDataReceived(qint64 channelId, const QByteArray &data, qint64 timestampMs);
+    // 驱动来的原始字节：先喂 HiPNUCLink 解二进制帧，剩下的当 ASCII 行处理
     void onStateChanged(jjcom::core::ConnectionState state, const QString &detail);
     void onHi91(const hi91_t &imu);
+    // 解出一帧 0x91：IMU + AHRS 一起算，再交给 m_ins 积分出 INS，最后合成 NavFrame
 
 private:
-    void autoStartLog();
-    void handleAscii(const QByteArray &data);
+    void autoStartLog();                       // 打开成功后自动下发 UNLOGALL + LOG HI91 ONTIME 0.01
+    void handleAscii(const QByteArray &data);  // 把非二进制残留按行解析，识别 OK / ERR 回应
 
-    jjcom::core::ICommunicationDriver *m_driver = nullptr;
-    HiPNUCLink *m_link = nullptr;
-    HiPNUCInsEstimator m_ins;
+    jjcom::core::ICommunicationDriver *m_driver = nullptr;   // 借用，不拥有
+    HiPNUCLink *m_link = nullptr;        // 二进制解帧器（HI91），父子关系由 this 管理
+    HiPNUCInsEstimator m_ins;            // 按值持有：纯计算对象，不需要堆分配
 
-    QByteArray m_asciiBuffer;
-    QByteArray m_rawPending;
-    QElapsedTimer m_rawTimer;
-    bool m_wasConnected = false;
+    QByteArray m_asciiBuffer;   // ASCII 回应行缓冲（等 \r\n 拼完整）
+    QByteArray m_rawPending;    // 驱动按 20ms 聚合上报，这里攒着再往外发，避免监控页碎成上百条
+    QElapsedTimer m_rawTimer;   // 配合 m_rawPending 做聚合节流
+    bool m_wasConnected = false;   // 用来识别"从连接变成断开"的边沿，据此发 portClosed
 };
 
 #endif // JJCOM_MODULES_ATTITUDE_N200_N200DEVICEWORKER_H

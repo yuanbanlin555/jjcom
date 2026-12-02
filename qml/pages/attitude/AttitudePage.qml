@@ -11,6 +11,7 @@ Item {
     id: page
 
     readonly property var vm: AttitudeViewModel
+    // 给单例起个短别名，下面几百处引用写 page.vm.xxx 就行（var 类型无所谓，就是个对象引用）
 
     component LabelText: Text {
         property bool bold: false
@@ -22,15 +23,21 @@ Item {
     }
 
     // 单个传感器读数：标签在左、数值在右，横向排布比"上下两行"更省高度
-    component MetricRow: RowLayout {
+    // 不抖的关键：标签宽 / 数值宽全部是常量（取 Theme.tableLabelWidth / tableValueWidth）。
+    // 之前只写了 Layout.preferredWidth（数值那个 Text 干脆没写），Layout 的最小宽默认取 implicitWidth，
+    // 也就是被文本内容顶回来 —— "0.08" 变成 "-0.08"、多一位小数，implicitWidth 就变，
+    // GridLayout 于是按内容重新分配列宽，整张表就左右抖。现在 min/max/preferred 三件套一起锁死。
+    component MetricRow: RowLayout {      // 内联组件 = 给 RowLayout 加了两个自定义属性，用法像自造控件
         property string label: ""
         property string valueText: "—"
         Layout.fillWidth: true
         spacing: Theme.sp2
 
         Text {
-            Layout.preferredWidth: 56
-            text: parent.label
+            Layout.preferredWidth: Theme.tableLabelWidth
+            Layout.minimumWidth: Theme.tableLabelWidth   // 关键：不给 minimum 的话，内容隐式宽会把 preferred 顶回去
+            Layout.maximumWidth: Theme.tableLabelWidth
+            text: parent.label               // parent 就是这个 MetricRow，所以能拿到它的自定义属性
             color: Theme.textMuted
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsCaption
@@ -38,6 +45,13 @@ Item {
         }
 
         Text {
+            Layout.preferredWidth: Theme.tableValueWidth
+            Layout.minimumWidth: Theme.tableValueWidth
+            Layout.maximumWidth: Theme.tableValueWidth
+            // 数值区定宽后必须自己标注对齐方式：默认左对齐，数字永远从同一个 x 起跑；
+            // 等宽字体保证每一位数字占同样宽度，小数点和单位列也能对齐成一条竖线
+            horizontalAlignment: Text.AlignLeft
+            elide: Text.ElideRight           // 真的超宽（异常大数）时省略，而不是挤到隔壁格
             text: parent.valueText
             color: Theme.textPrimary
             font.family: Theme.fontMono
@@ -45,7 +59,7 @@ Item {
             font.bold: true
         }
 
-        Item { Layout.fillWidth: true }
+        Item { Layout.fillWidth: true }      // 吃掉单元格多出来的宽度：宽度只涨在这一格内，不影响其它列
     }
 
     Flickable {
@@ -54,8 +68,8 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
-        contentWidth: width
-        contentHeight: contentColumn.height + Theme.sp4 * 2
+        contentWidth: width                                    // 可滚动的内容区尺寸，Flickable 不会自动测量子项
+        contentHeight: contentColumn.height + Theme.sp4 * 2     // 内层 ColumnLayout 自然高度 + 上下留白
 
         ScrollBar.vertical: ScrollBar {
             policy: ScrollBar.AsNeeded
@@ -64,10 +78,11 @@ Item {
         ColumnLayout {
             id: contentColumn
             x: Theme.sp4
-            y: Theme.sp4
+            y: Theme.sp4                                // Flickable 的子项不会自动居中/排布，上下左右得手工给
             width: flick.width - Theme.sp4 * 2
             // 窗口够高时撑满并让仪表区吃掉多余高度；窗口不够高时退回内容高度，由 Flickable 滚动
             height: Math.max(implicitHeight, flick.height - Theme.sp4 * 2)
+            // implicitHeight 是 ColumnLayout 按内容算出的最小高度：取二者较大值，矮窗口时内容仍完整、靠滚动看
             spacing: Theme.sp3
 
             // ============ 设备连接 ============
@@ -152,6 +167,7 @@ Item {
                             Layout.preferredWidth: 104
                             model: ["115200", "230400", "460800", "921600"]
                             currentIndex: Math.max(0, model.indexOf(String(page.vm.baudRate)))
+                            // indexOf 找不到返回 -1，-1 赋给 currentIndex 会显示空白，所以兜底到第 0 项
                             enabled: !page.vm.connected
                             onActivated: (index) => page.vm.baudRate = parseInt(model[index])
                         }
@@ -248,8 +264,15 @@ Item {
                     radius: Theme.radiusMd
 
                     // 列数跟着卡片宽度走：宽屏 5 列，窄窗自动降到 2~3 列，避免挤成一条
+                    // 单格最小宽度 = 标签 + 间距 + 数值 + 间距（行尾那个 fillWidth 占位 Item 也算一个间距）
+                    readonly property int metricCellWidth:
+                        Theme.tableLabelWidth + Theme.tableValueWidth + Theme.sp2 * 2
+
+                    // 列数只由"卡片宽度 / 定宽单元格"算出来，跟格子里放了什么数字完全无关，
+                    // 所以数值跳动不会引起列数变化（旧写法用固定的 170 阈值，数值变宽时会溢出挤掉一列）
                     readonly property int metricColumns:
-                        Math.max(2, Math.min(5, Math.floor((width - Theme.sp4 * 2) / 170)))
+                        Math.max(2, Math.min(5,
+                            Math.floor((width - Theme.sp4) / (metricCellWidth + Theme.sp4))))
 
                     ColumnLayout {
                         id: metricsColumn
@@ -276,7 +299,7 @@ Item {
                             Layout.fillWidth: true
                             columnSpacing: Theme.sp4
                             rowSpacing: Theme.sp2
-                            columns: metricsCard.metricColumns
+                            columns: metricsCard.metricColumns   // GridLayout 每行放几格，改这个值自动重排
 
                             MetricRow { label: "陀螺 X"; valueText: page.fmt(page.vm.gyroX, 2) + " °/s" }
                             MetricRow { label: "陀螺 Y"; valueText: page.fmt(page.vm.gyroY, 2) + " °/s" }
@@ -363,6 +386,6 @@ Item {
     function fmt(value, digits) {
         if (!page.vm.dataValid)
             return "—"
-        return Number(value).toFixed(digits)
+        return Number(value).toFixed(digits)   // toFixed 定小数位，返回的是字符串，正好给 Text 用
     }
 }

@@ -11,9 +11,9 @@ Popup {
     property bool running: false
     property bool loopEnabled: false
     property int sentCount: 0
-    property var queue: []
-    property int qIndex: 0
-    property int qRemaining: 0
+    property var queue: []              // 发送计划快照：[{text, count, delayMs}, ...]，启动时固定下来
+    property int qIndex: 0              // 当前发到第几行
+    property int qRemaining: 0          // 当前行还剩几次（这个三件套就是一个手写状态机）
     property string statusText: ""
 
     signal sendRequested(string text)
@@ -25,11 +25,12 @@ Popup {
 
     width: 660
     height: 480
-    modal: true
+    modal: true                       // 模态：挡住背后窗口的输入
     focus: true
     padding: Theme.sp4
-    anchors.centerIn: Overlay.overlay
-    closePolicy: Popup.CloseOnEscape
+    anchors.centerIn: Overlay.overlay // Overlay.overlay 是附加属性，代表整个窗口的覆盖层；
+                                      // Popup 没有布局父项时靠它居中，否则会贴在左上角
+    closePolicy: Popup.CloseOnEscape   // 只有按 Esc 才自动关，点外面不关（避免误关正在发送的表格）
 
     background: Rectangle {
         color: Theme.bgSurface
@@ -55,10 +56,11 @@ Popup {
     function collectQueue() {
         var out = []
         for (var i = 0; i < rowsModel.count; ++i) {
-            var r = rowsModel.get(i)
+            var r = rowsModel.get(i)      // get(i) 取出第 i 行的角色值（JS 对象）
             if (!r.enabled || r.text.trim().length === 0 || r.count <= 0)
-                continue
+                continue                  // 没勾选、内容全空、次数为 0 的行跳过
             out.push({ "text": r.text, "count": Math.max(1, r.count), "delayMs": Math.max(0, r.delayMs) })
+                                          // 新建对象而非引用：发送期间用户改表格不会影响已启动的队列
         }
         return out
     }
@@ -138,19 +140,19 @@ Popup {
 
     Timer {
         id: seqTimer
-        repeat: false
-        onTriggered: dlg.step()
+        repeat: false                    // 单次定时器 + restart() 组成链式节拍：
+        onTriggered: dlg.step()          // 每发一条就重设 interval 再 restart，等效于"按行延时串行发送"
     }
 
     onVisibleChanged: {
-        if (!visible && running) {
+        if (!visible && running) {       // 弹窗被关掉时强制停发，防止后台继续发
             running = false
             seqTimer.stop()
             statusText = "已停止，共发送 " + sentCount + " 条"
         }
     }
 
-    onCanSendChanged: if (!canSend && running) stopSend()
+    onCanSendChanged: if (!canSend && running) stopSend()   // 端口断了就立刻停（属性变化钩子，不是事件）
 
     contentItem: ColumnLayout {
         spacing: Theme.sp3
@@ -264,14 +266,15 @@ Popup {
 
                 ListView {
                     id: listView
-                    model: ListModel { id: rowsModel }
+                    model: ListModel { id: rowsModel }   // ListModel 是 QML 自带的可增删改模型：
+                                                          // append({...}) 加行、setProperty(index,"字段",v) 改值、remove(index) 删行
                     spacing: 1
                     boundsBehavior: Flickable.StopAtBounds
 
                     delegate: Rectangle {
                         width: listView.width
                         height: Theme.controlHeight + Theme.sp1
-                        color: index % 2 === 0 ? Theme.bgSurface : Theme.bgSurfaceAlt
+                        color: index % 2 === 0 ? Theme.bgSurface : Theme.bgSurfaceAlt   // 隔行底色（index 由 ListView 注入）
 
                         RowLayout {
                             anchors.fill: parent
@@ -283,8 +286,9 @@ Popup {
                                 Layout.preferredWidth: dlg.colCheck
                                 Layout.alignment: Qt.AlignVCenter
                                 text: ""
-                                checked: model.enabled
+                                checked: model.enabled                                        // 读模型显示
                                 onCheckedChanged: rowsModel.setProperty(index, "enabled", checked)
+                                // QML 不支持双向绑定，只能"读出来 + 变化时手动写回模型"，否则下次刷新会被旧值覆盖
                             }
 
                             AppTextField {
@@ -293,16 +297,19 @@ Popup {
                                 text: model.text
                                 placeholderText: "发送内容"
                                 onTextEdited: rowsModel.setProperty(index, "text", text)
+                                // 注意是 onTextEdited（只由用户输入触发）而不是 onTextChanged（程序赋值也触发），
+                                // 用后者会和 text: model.text 互相触发，形成死循环
                             }
 
                             AppTextField {
                                 Layout.preferredWidth: dlg.colCount
                                 Layout.alignment: Qt.AlignVCenter
                                 horizontalAlignment: Text.AlignHCenter
-                                text: String(model.count)
-                                validator: IntValidator { bottom: 0; top: 1000000 }
-                                inputMethodHints: Qt.ImhDigitsOnly
+                                text: String(model.count)        // String() 显式转字符串：Text 只吃 string，数字直接绑会告警
+                                validator: IntValidator { bottom: 0; top: 1000000 }   // 只允许输入范围内的整数
+                                inputMethodHints: Qt.ImhDigitsOnly                    // 移动端/虚拟键盘弹数字键盘
                                 onTextEdited: rowsModel.setProperty(index, "count", parseInt(text) || 0)
+                                // parseInt 失败得到 NaN，`|| 0` 兜底成 0，避免把 NaN 写进模型
                             }
 
                             AppTextField {
@@ -321,10 +328,10 @@ Popup {
                                 text: "✕"
                                 leftPadding: 0
                                 rightPadding: 0
-                                enabled: !dlg.running
-                                ToolTip.visible: hovered
+                                enabled: !dlg.running            // 发送中禁止删行，避免索引错位
+                                ToolTip.visible: hovered         // 附加属性：用 hovered 联动悬停提示
                                 ToolTip.text: "删除该行"
-                                onClicked: rowsModel.remove(index)
+                                onClicked: rowsModel.remove(index)   // 模型删行，视图自动少一行
                             }
                         }
                     }

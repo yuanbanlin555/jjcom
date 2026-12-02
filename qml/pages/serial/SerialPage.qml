@@ -8,7 +8,9 @@ Item {
     id: page
 
     property var vm: SerialSessions.activeViewModel
-    readonly property var ports: vm ? vm.availablePorts : []
+    // 当前选中的会话对应的 ViewModel（C++ 对象指针）。切会话时整个对象被换掉，
+    // 所以下面所有取值都写成 vm ? ... : 默认值 —— 换对象的瞬间 vm 可能是 null
+    readonly property var ports: vm ? vm.availablePorts : []        // 空数组兜底，避免 undefined 崩
     readonly property var portLabels: vm ? vm.availablePortLabels : []
     readonly property bool connected: vm ? vm.connected : false
 
@@ -40,8 +42,8 @@ Item {
                 anchors.margins: Theme.sp2
                 spacing: Theme.sp1
 
-                Repeater {
-                    model: SerialSessions.sessions
+                Repeater {                  // 纯视图层复制（不做滚动/回收），标签数量少时比 ListView 直观
+                    model: SerialSessions.sessions    // 单例里的 JS 数组；数组整体替换时委托全部重建
 
                     Rectangle {
                         Layout.preferredWidth: tabRow.implicitWidth + Theme.sp4
@@ -53,9 +55,9 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            hoverEnabled: true
-                            onClicked: (mouse) => {
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton   // 位或：左右键都接，默认只接左键
+                            hoverEnabled: true                                // 不开启就不会有 containsMouse
+                            onClicked: (mouse) => {                           // 箭头函数带事件参数，可判断哪个键
                                 if (mouse.button === Qt.RightButton)
                                     renameDialog.openFor(index)
                                 else
@@ -64,7 +66,7 @@ Item {
 
                             ToolTip.visible: containsMouse
                             ToolTip.text: "左键切换 · 右键重命名"
-                            ToolTip.delay: 600
+                            ToolTip.delay: 600     // 悬停 600ms 才弹出，鼠标划过时不闪
                         }
 
                         Row {
@@ -74,7 +76,7 @@ Item {
 
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.title
+                                text: modelData.title      // 数组模型没有角色名，统一用 modelData 取当前元素
                                 color: index === SerialSessions.currentIndex ? Theme.textPrimary
                                                                              : Theme.textSecondary
                                 font.family: Theme.fontUi
@@ -150,7 +152,7 @@ Item {
                         Layout.preferredWidth: 200
                         // 展示系统友好名，取下标仍按真实端口列表换算
                         model: page.portLabels
-                        currentIndex: vm ? page.ports.indexOf(vm.portName) : -1
+                        currentIndex: vm ? page.ports.indexOf(vm.portName) : -1   // 反向查：由端口名反推下拉项下标
                         enabled: !page.connected && vm
                         onActivated: (index) => {
                             if (vm && index >= 0 && index < page.ports.length)
@@ -204,6 +206,8 @@ Item {
                         Layout.preferredWidth: 104
                         model: ["9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"]
                         currentIndex: vm ? model.indexOf(String(vm.baudRate)) : 4
+                        // 这里的 model 指的是 AppComboBox 自己的 model 数组（作用域就近解析），
+                        // 不是 page 上的任何东西；String() 是必须的，indexOf 做严格比较，数字 115200 找不到 "115200"
                         enabled: !page.connected && vm
                         onActivated: (index) => vm.baudRate = parseInt(model[index])
                     }
@@ -298,8 +302,8 @@ Item {
             sessionIndex = index
             renameField.text = SerialSessions.sessions[index].title
             open()
-            renameField.forceActiveFocus()
-            renameField.selectAll()
+            renameField.forceActiveFocus()   // 强制抢键盘焦点（open() 后焦点不一定落在输入框）
+            renameField.selectAll()          // 全选原名，直接打字即覆盖
         }
 
         contentItem: ColumnLayout {
@@ -317,7 +321,7 @@ Item {
                 id: renameField
                 Layout.fillWidth: true
                 placeholderText: "输入会话名称"
-                Keys.onReturnPressed: renameDialog.commit()
+                Keys.onReturnPressed: renameDialog.commit()   // 附加属性：给该 Item 挂回车处理，不用外面包定时器
             }
 
             RowLayout {

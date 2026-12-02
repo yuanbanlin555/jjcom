@@ -16,12 +16,16 @@
 class HiPNUCCommander
 {
 public:
+    // 全 static：这个类没有实例状态，本质是"一组拼字符串的纯函数"，
+    // 所以不需要 new 一个 Commander，直接 HiPNUCCommander::logFrame(...) 调即可。
+
     enum MsgTag {
-        MsgHi91 = 0x91,   // 浮点 IMU 帧
-        MsgHi92 = 0x92    // 整型 IMU 帧
+        MsgHi91 = 0x91,   // 浮点 IMU 帧（姿态页用的就是它）
+        MsgHi92 = 0x92    // 整型 IMU 帧（更省带宽，但精度低一些）
     };
 
     /** 拼一条原始命令，自动补 \r\n */
+    /// 所有方法最终都走这里：模块只认以 \r\n 结尾的 ASCII 行。
     static QByteArray make(const QString &command);
 
     /** LOG <MSG> ONTIME <period>；hz<=0 表示关闭该帧输出 */
@@ -57,6 +61,8 @@ public:
     static QByteArray gyroBiasAutoCal(int seconds);
 
     /** 回包判定：模块对配置命令返回 "OK" / "ERR" */
+    /// 用于把 ASCII 回包分成三类：OK（成功）、ERR（失败）、其余（普通日志）。
+    /// 判断逻辑在 .cpp 里，做的是"去掉空白后前缀比较"，不是精确相等。
     static bool isAck(const QString &line);
     static bool isError(const QString &line);
 };

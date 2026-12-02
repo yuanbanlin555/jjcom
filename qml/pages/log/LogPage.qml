@@ -12,22 +12,22 @@ Item {
 
     // 级别过滤：下拉展示文案与传给 ViewModel 的级别值一一对应
     readonly property var levelLabels: ["全部级别", "DEBUG", "INFO", "WARN", "ERROR"]
-    readonly property var levelValues: [-1, 0, 1, 2, 3]
+    readonly property var levelValues: [-1, 0, 1, 2, 3]   // 两个数组靠下标对齐，改一个必须同步改另一个
 
-    component LabelText: Text {
+    component LabelText: Text {      // 内联组件：本文件内可反复当标签用，避免每处重复写字体颜色
         color: Theme.textSecondary
         font.family: Theme.fontUi
         font.pixelSize: Theme.fsBody
         verticalAlignment: Text.AlignVCenter
     }
 
-    FileDialog {
+    FileDialog {                     // QtQuick.Dialogs 的系统原生文件对话框
         id: saveDialog
         title: "导出日志"
-        fileMode: FileDialog.SaveFile
-        defaultSuffix: "csv"
-        nameFilters: ["CSV 文件 (*.csv)", "文本文件 (*.txt)"]
-        onAccepted: LogViewModel.exportToFile(selectedFile)
+        fileMode: FileDialog.SaveFile // 保存模式：会弹覆盖确认
+        defaultSuffix: "csv"          // 用户没写扩展名时自动补
+        nameFilters: ["CSV 文件 (*.csv)", "文本文件 (*.txt)"]   // 下拉类型过滤
+        onAccepted: LogViewModel.exportToFile(selectedFile)     // selectedFile 是选好的完整路径（file:// 形式）
     }
 
     ColumnLayout {
@@ -73,6 +73,7 @@ Item {
                     model: page.levelLabels
                     currentIndex: 0
                     onActivated: (index) => LogViewModel.minLevel = page.levelValues[index]
+                    // onActivated 只在"用户主动选了一项"时触发；挂 currentIndex 的变化钩子会在程序改值时也触发
                 }
 
                 LabelText { text: "搜索" }
@@ -82,6 +83,7 @@ Item {
                     Layout.preferredWidth: 260
                     placeholderText: "类别 / 级别 / 内容关键字"
                     onTextChanged: LogViewModel.keyword = text
+                    // 搜索框用 onTextChanged 没问题：keyword 是指向 C++ 的单向赋值，不会回写 text
                 }
 
                 Text {
@@ -123,14 +125,15 @@ Item {
                 id: logList
                 anchors.fill: parent
                 anchors.margins: Theme.sp2
-                model: LogViewModel.model
+                model: LogViewModel.model     // C++ 侧 Q_PROPERTY 暴露的 QAbstractItemModel；
+                                              // 过滤 ProxyModel 换模型时会发 modelChanged，ListView 自动重挂
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 cacheBuffer: 400
 
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                delegate: Item {
+                delegate: Item {              // 委托里 model.xxx 就是 C++ 模型的 role name
                     width: logList.width
                     height: logRow.implicitHeight + Theme.sp2
 
@@ -153,6 +156,7 @@ Item {
                             color: model.level === 3 ? Theme.logErrorBg
                                   : (model.level === 2 ? Theme.logWarnBg
                                   : (model.level === 0 ? Theme.logDebugBg : Theme.logInfoBg))
+                            // 嵌套三元：QML 没有 switch 表达式，多级取色只能这样一层层套
                             Text {
                                 anchors.centerIn: parent
                                 text: model.levelStr
@@ -177,6 +181,7 @@ Item {
                             font.pixelSize: Theme.fsCaption
                             wrapMode: Text.Wrap
                             width: logList.width - 80 - 44 - 60 - Theme.sp3 * 4
+                            // Row 不参与布局，宽度得手算：总宽减去前面几个定宽列和间距
                         }
                     }
                 }
@@ -207,7 +212,7 @@ Item {
         color: Theme.bgElevated
         border.color: LogViewModel.exportMessage.indexOf("失败") >= 0 ? Theme.danger : Theme.borderStrong
         border.width: 1
-        z: 10
+        z: 10                        // 同级里后画的在上面，但想压在列表面之上还是靠 z 更稳
 
         Text {
             id: toastText
@@ -222,14 +227,14 @@ Item {
     Timer {
         id: toastTimer
         interval: 3500
-        onTriggered: LogViewModel.clearExportMessage()
+        onTriggered: LogViewModel.clearExportMessage()   // 到时清空 → visible 变 false，提示自动消失
     }
 
     Connections {
-        target: LogViewModel
-        function onExportMessageChanged() {
+        target: LogViewModel                              // 监听 C++ 信号/属性，不必写 C++ 侧回调
+        function onExportMessageChanged() {               // QML 里"on+信号名首字母大写"就是信号处理器
             if (LogViewModel.exportMessage.length > 0)
-                toastTimer.restart()
+                toastTimer.restart()                      // restart 相当于立刻重新计时，连续导出不会被旧计时截断
         }
     }
 }

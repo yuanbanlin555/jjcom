@@ -35,12 +35,13 @@ public:
     bool isStatic() const { return m_isStatic; }
 
 private:
-    bool     m_initialized;
-    uint32_t m_lastTimeMs;
+    // 纯计算类，没有 QObject 也没有信号：输入一帧、输出一个结构，调用方自己决定怎么发信号
+    bool     m_initialized;   // 第一帧只记时间基准，不积分
+    uint32_t m_lastTimeMs;    // 上一帧的模块时间（毫秒），用来算 dt
     double   m_vNed[3];      // NED 速度
     double   m_posNed[3];    // NED 位置（上电为 0）
-    double   m_biasBody[3];  // 载体系加速度计零偏估计
-    double   m_staticTime;   // 静止持续时长
+    double   m_biasBody[3];  // 载体系加速度计零偏估计（静止段在线学出来的）
+    double   m_staticTime;   // 静止持续时长（用于判断"稳定静止"再启动 ZUPT）
     bool     m_isStatic;
 };
 

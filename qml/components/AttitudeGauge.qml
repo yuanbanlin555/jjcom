@@ -12,13 +12,13 @@ Item {
     implicitWidth: 220
     implicitHeight: 250
 
-    onPitchChanged: canvas.requestPaint()
+    onPitchChanged: canvas.requestPaint()      // 属性变化 → 手动请求重绘（Canvas 不会自动跟）
     onRollChanged: canvas.requestPaint()
 
     Canvas {
         id: canvas
         width: parent.width
-        height: parent.width
+        height: parent.width            // 正方形表盘
         antialiasing: true
 
         onWidthChanged: requestPaint()
@@ -27,7 +27,7 @@ Item {
 
         Connections {
             target: Theme
-            function onDarkChanged() { canvas.requestPaint() }
+            function onDarkChanged() { canvas.requestPaint() }   // 主题切换必须手动重画，颜色不是绑定
         }
 
         onPaint: {
@@ -42,23 +42,24 @@ Item {
             var cy = h / 2
             var r = Math.min(w, h) / 2 - 8
             var rollRad = gauge.roll * Math.PI / 180
-            var pxPerDeg = r / 45          // 45° 俯仰正好铺满半径
-            var horizon = gauge.pitch * pxPerDeg
+            var pxPerDeg = r / 45          // 45° 俯仰正好铺满半径（比例尺）
+            var horizon = gauge.pitch * pxPerDeg   // 地平线相对圆心的竖直偏移
 
             // 圆内绘制天空、地面与俯仰刻度
             ctx.save()
             ctx.beginPath()
             ctx.arc(cx, cy, r, 0, Math.PI * 2)
-            ctx.clip()
+            ctx.clip()                     // 裁剪成圆：后续所有绘制都被限制在圆内，
+                                           // 这样天空/地面铺满整张画布也不会画出圆外
 
-            ctx.translate(cx, cy)
-            ctx.rotate(-rollRad)
+            ctx.translate(cx, cy)          // 原点搬到圆心
+            ctx.rotate(-rollRad)           // 反向旋转：飞机固定、世界转（右滚时地平线向左倾斜）
 
             ctx.fillStyle = Theme.gaugeSky
-            ctx.fillRect(-2 * r, -2 * r, 4 * r, 2 * r + horizon)
-
+            ctx.fillRect(-2 * r, -2 * r, 4 * r, 2 * r + horizon)    // 天空：从很上方铺到地平线
+                                                                   // 画得比圆大是有意的，靠 clip 兜住
             ctx.fillStyle = Theme.gaugeGround
-            ctx.fillRect(-2 * r, horizon, 4 * r, 2 * r)
+            ctx.fillRect(-2 * r, horizon, 4 * r, 2 * r)            // 地面：从地平线往下铺
 
             ctx.strokeStyle = Theme.gaugeHorizon
             ctx.lineWidth = 1.5
@@ -73,9 +74,9 @@ Item {
             ctx.textBaseline = "middle"
             for (var d = -40; d <= 40; d += 10) {
                 if (d === 0)
-                    continue
-                var y = horizon - d * pxPerDeg
-                var half = (d % 20 === 0) ? r * 0.44 : r * 0.24
+                    continue                // 0° 就是地平线本身，不用再画一条
+                var y = horizon - d * pxPerDeg   // 抬头（正 d）时刻度在地平线上方 → 减去
+                var half = (d % 20 === 0) ? r * 0.44 : r * 0.24   // 整 20° 的线更长
                 ctx.strokeStyle = Theme.gaugeLadder
                 ctx.lineWidth = 1
                 ctx.beginPath()
@@ -84,11 +85,11 @@ Item {
                 ctx.stroke()
                 if (d % 20 === 0) {
                     ctx.fillStyle = Theme.gaugeLadder
-                    ctx.fillText(Math.abs(d), half + 6, y)
+                    ctx.fillText(Math.abs(d), half + 6, y)     // 标绝对值，正负由位置体现
                 }
             }
 
-            ctx.restore()
+            ctx.restore()                  // 撤销 clip 和旋转，回到屏幕坐标
 
             // 固定的飞机符号：无论姿态如何变化都保持在屏幕中心
             ctx.save()
@@ -96,14 +97,14 @@ Item {
             ctx.strokeStyle = Theme.accent
             ctx.lineWidth = 2.5
             ctx.beginPath()
-            ctx.moveTo(-r * 0.52, 0)
+            ctx.moveTo(-r * 0.52, 0)       // 左翼
             ctx.lineTo(-r * 0.18, 0)
-            ctx.moveTo(r * 0.18, 0)
+            ctx.moveTo(r * 0.18, 0)        // moveTo 断开路径，画两段不相连的线（中间留空给机身）
             ctx.lineTo(r * 0.52, 0)
             ctx.stroke()
 
             ctx.beginPath()
-            ctx.arc(0, 0, 3.5, 0, Math.PI * 2)
+            ctx.arc(0, 0, 3.5, 0, Math.PI * 2)   // 中心圆点
             ctx.fillStyle = Theme.accent
             ctx.fill()
             ctx.restore()
@@ -118,7 +119,7 @@ Item {
             // 顶部滚转指示三角，随翻滚角绕表盘转动
             ctx.save()
             ctx.translate(cx, cy)
-            ctx.rotate(-rollRad)
+            ctx.rotate(-rollRad)           // 和地平线同向转，指示当前滚转位置
             ctx.beginPath()
             ctx.moveTo(0, -(r - 2))
             ctx.lineTo(-5, -(r - 13))
@@ -133,7 +134,7 @@ Item {
     // 数字读数
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: canvas.height - 46
+        y: canvas.height - 46          // 压在表盘下沿
         width: readout.implicitWidth + Theme.sp4
         height: 24
         radius: 12
@@ -162,7 +163,7 @@ Item {
     }
 
     // 带符号的整数显示，例如 +12 / -8
-    function signed(value) {
+    function signed(value) {           // 本文件内定义的 JS 方法，可直接被绑定表达式调用
         var v = Math.round(value)
         return (v >= 0 ? "+" : "") + v
     }

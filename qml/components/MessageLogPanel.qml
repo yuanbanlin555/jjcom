@@ -17,14 +17,14 @@ Rectangle {
     signal clearRequested()
 
     // 只读可选中文本：支持鼠标拖选 + Ctrl+C 复制
-    component SelectableText: TextEdit {
-        readOnly: true
-        selectByMouse: true
-        persistentSelection: true
-        activeFocusOnPress: true
-        cursorVisible: false
-        textFormat: TextEdit.PlainText
-        wrapMode: TextEdit.WrapAnywhere
+    component SelectableText: TextEdit {     // 内联组件：普通 Text 不能选中，只能改用只读 TextEdit
+        readOnly: true                       // 只读，但仍可选中
+        selectByMouse: true                  // 允许鼠标拖选（默认只有键盘选择）
+        persistentSelection: true            // 失焦后保留选中高亮，复制时不会因为点到别处就没了
+        activeFocusOnPress: true             // 点一下就拿焦点，Ctrl+C 才能作用到它
+        cursorVisible: false                 // 只读时不显示闪烁光标
+        textFormat: TextEdit.PlainText       // 按纯文本渲染：否则报文里的 <b> 之类会被当成富文本标记
+        wrapMode: TextEdit.WrapAnywhere      // 任意位置折行，长 HEX 串没有空格可断
         font.family: Theme.fontMono
         font.pixelSize: Theme.fsCaption
     }
@@ -90,27 +90,29 @@ Rectangle {
                 clip: true
                 model: panel.messageModel
                 spacing: Theme.sp2
-                boundsBehavior: Flickable.StopAtBounds
-                cacheBuffer: 400
-                reuseItems: true
+                boundsBehavior: Flickable.StopAtBounds   // 拖到两端就硬停住，不做 iOS 式的橡皮筋回弹
+                cacheBuffer: 400                        // 视口外多缓存 400px，滚动时不至于每条都现建
+                reuseItems: true                        // 回收滚出视口的委托对象复用，长列表防内存暴涨
 
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                                                        // 附加属性：内容超出时才出现滚动条
 
                 // 停在底部时自动跟随新消息；向上滚动则暂停，回到底部自动恢复
-                property bool followTail: true
-                property real lastContentY: 0
+                property bool followTail: true      // ListView 本身没有这个属性，是在实例上现加的
+                property real lastContentY: 0       // 记住上一帧的滚动位置，用来判断方向
 
-                onContentYChanged: {
+                onContentYChanged: {                // contentY 是"内容当前滚到哪"，变化时自动触发
                     if (contentY < lastContentY - 1)
-                        followTail = false      // 用户向上滚动，暂停跟随
+                        followTail = false      // contentY 变小 = 内容往上走 = 用户在看历史，暂停跟随
                     else if (atYEnd)
-                        followTail = true       // 回到底部，恢复跟随
+                        followTail = true       // atYEnd 是只读属性：已经贴到底部
                     lastContentY = contentY
                 }
 
-                onMovementEnded: followTail = atYEnd
+                onMovementEnded: followTail = atYEnd   // 惯性滚动结束后再校正一次
 
-                delegate: Item {
+                delegate: Item {                // 委托：每条消息怎么画。这里的 model 是 ListView 自动注入的角色集合，
+                                                 // 能直接写 model.isRx / model.time / model.text，不用指定 modelData
                     width: messageList.width
                     height: bubble.height
 
@@ -178,12 +180,13 @@ Rectangle {
                                 // 多客户端场景（如 TCP 服务端）标记数据来源
                                 Text {
                                     visible: model.isRx && (model.source !== undefined) && model.source !== ""
+                                    // 先判断 source 是否存在：某些模型没有这个角色，直接比较会得到 undefined
                                     text: "来自 " + model.source
                                     color: Theme.textSecondary
                                     font.family: Theme.fontMono
                                     font.pixelSize: Theme.fsCaption
                                     elide: Text.ElideRight
-                                    Layout.maximumWidth: 220
+                                    Layout.maximumWidth: 220   // 布局属性：最大宽度，超出部分配合 elide 省略
                                 }
 
                                 Item { Layout.fillWidth: true }
@@ -253,10 +256,10 @@ Rectangle {
                     id: followTimer
                     interval: 50
                     repeat: true
-                    running: messageList.followTail && messageList.count > 0
+                    running: messageList.followTail && messageList.count > 0   // 绑定：不跟随或没数据时自动停
                     onTriggered: {
                         if (!messageList.atYEnd)
-                            messageList.positionViewAtEnd()
+                            messageList.positionViewAtEnd()   // 每 50ms 追一次底部：新消息撑高后布局还没算完，追两次才到位
                     }
                 }
             }

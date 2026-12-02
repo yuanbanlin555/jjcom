@@ -47,7 +47,7 @@ Item {
                         enabled: !UdpViewModel.bound
                         inputMethodHints: Qt.ImhDigitsOnly
                         onTextChanged: {
-                            const value = parseInt(text)
+                            const value = parseInt(text)   // UDP 只有绑定状态，端口得是整数
                             if (!isNaN(value))
                                 UdpViewModel.localPort = value
                         }
@@ -56,7 +56,7 @@ Item {
                     Item { Layout.fillWidth: true }
 
                     ConnectionBadge {
-                        connected: UdpViewModel.bound
+                        connected: UdpViewModel.bound   // 无连接概念，用"端口已绑定"代替"已连接"
                         text: UdpViewModel.statusText
                     }
 

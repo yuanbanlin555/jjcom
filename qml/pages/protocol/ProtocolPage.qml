@@ -8,9 +8,10 @@ Item {
     id: page
 
     function hintText() {
-        switch (ProtocolViewModel.protocolIndex) {
+        switch (ProtocolViewModel.protocolIndex) {     // 按当前协议类型返回对应说明，属"计算型绑定"
         case 0:
             return "每行以 \\n 或 \\r\\n 结束。取消勾选“HEX 输入”后直接多行输入，每行一条报文。"
+            // 这里的 \\n 是"反斜杠 + n"两个字面字符，给用户看的转义写法，不是真换行
         case 1:
             return "帧结构：魔数 + 长度字段 + 数据区。长度字段默认表示数据区字节数；若设备把帧头也算进长度，请勾选“长度含帧头”。"
         case 2:
@@ -39,7 +40,7 @@ Item {
             return
         }
         ProtocolViewModel.parseInput(inputArea.text, hexToggle.checked)
-        resultList.positionViewAtBeginning()
+        resultList.positionViewAtBeginning()   // 重新解析后滚回第一条，否则还停在旧位置看着像没刷新
         if (showError && ProtocolViewModel.lastError.length > 0)
             errorDialog.open()
     }
@@ -51,6 +52,7 @@ Item {
     function scheduleParse() {
         if (autoParseToggle.checked)
             autoTimer.restart()
+        // 用 restart 不用 start：连续打字时不断重置计时，只在停手 400ms 后解析一次（防抖）
     }
 
     component LabelText: Text {
@@ -71,8 +73,9 @@ Item {
     Connections {
         target: ProtocolViewModel
 
+        // 函数名必须是 on + 信号名（首字母大写）；这里每个配置项变化都重新排一次解析
         function onProtocolIndexChanged() {
-            hexToggle.checked = ProtocolViewModel.protocolIndex !== 0
+            hexToggle.checked = ProtocolViewModel.protocolIndex !== 0   // 程序改值：只改属性，不触发 onToggled
             page.scheduleParse()
         }
         function onMagicChanged() { page.scheduleParse() }
@@ -206,7 +209,7 @@ Item {
                     AppCheckBox {
                         id: hexToggle
                         text: "HEX 输入"
-                        checked: ProtocolViewModel.protocolIndex !== 0
+                        checked: ProtocolViewModel.protocolIndex !== 0   // 绑定：切到"定长/魔数"类协议自动变 HEX 模式
                     }
                     AppCheckBox {
                         id: autoParseToggle
@@ -262,15 +265,15 @@ Item {
                             font.pixelSize: Theme.fsCaption
                             wrapMode: TextArea.WrapAnywhere
                             selectByMouse: true
-                            background: null
+                            background: null        // 置空：去掉 TextArea 自带的底色/边框，改由外面那层 Rectangle 画
 
-                            onTextChanged: page.scheduleParse()
+                            onTextChanged: page.scheduleParse()   // 每次内容变化都排一次防抖解析
 
-                            Keys.onPressed: (event) => {
+                            Keys.onPressed: (event) => {         // 附加属性：按键先于 TextArea 默认处理到达
                                 if (event.key === Qt.Key_Return
-                                        && (event.modifiers & Qt.ControlModifier)) {
+                                        && (event.modifiers & Qt.ControlModifier)) {   // 修饰键是位掩码，按位与判断
                                     page.doParse(true)
-                                    event.accepted = true
+                                    event.accepted = true        // 吃掉事件，否则回车还会在输入框里换行
                                 }
                             }
                         }

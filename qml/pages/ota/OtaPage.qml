@@ -9,7 +9,9 @@ Item {
     id: page
 
     readonly property bool serialMode: OtaView.mode === "serial"
+    // 派生属性：C++ 里 mode 是字符串，QML 侧统一用这个布尔做显示/互斥判断
     readonly property var baudRates: [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]
+    // 数字数组：与端口名那种字符串数组不同，这里不做 String() 转换就能直接 indexOf
 
     component LabelText: Text {
         property bool bold: false
@@ -21,6 +23,7 @@ Item {
     }
 
     function logColor(line) {
+        // 按日志行前缀上色：indexOf(...) === 0 就是"以该标记开头"
         if (line.indexOf("[ERR]") === 0) return Theme.danger
         if (line.indexOf("[OK]") === 0) return Theme.success
         if (line.indexOf("[SEC]") === 0) return Theme.accentHover
@@ -94,6 +97,7 @@ Item {
                         Layout.preferredWidth: 110
                         model: OtaView.availablePorts
                         currentIndex: model ? model.indexOf(OtaView.portName) : -1
+                        // 先判空：端口列表还没加载时 model 可能是 null，直接 indexOf 会报 TypeError
                         enabled: !OtaView.running
                         onActivated: (index) => OtaView.portName = model[index]
                     }
@@ -204,7 +208,7 @@ Item {
                         color: OtaView.hasFile ? Theme.textPrimary : Theme.textMuted
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.fsCaption
-                        elide: Text.ElideMiddle
+                        elide: Text.ElideMiddle   // 中间省略：路径太长时保留开头目录和结尾文件名
                         Layout.fillWidth: true
                     }
 
@@ -263,6 +267,8 @@ Item {
                     }
 
                     contentItem: Item {
+                        // contentItem 是进度条"已填充段"的插槽；visualPosition 是 0~1 的归一化进度，
+                        // 比 value/to 更稳（考虑从右往左布局等情况）
                         Rectangle {
                             width: bar.visualPosition * parent.width
                             height: parent.height
@@ -381,7 +387,7 @@ Item {
                     Connections {
                         target: OtaView
                         function onLogsChanged() {
-                            logList.positionViewAtEnd()
+                            logList.positionViewAtEnd()   // 每来一条日志就贴到底，相当于终端行为
                         }
                     }
                 }

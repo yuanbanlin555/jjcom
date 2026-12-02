@@ -19,7 +19,7 @@ Rectangle {
             color: Theme.textSecondary
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsCaption
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: Qt.AlignVCenter   // 在 RowLayout 里对齐要用 Layout.alignment，不是 anchors
         }
 
         Text {
@@ -30,6 +30,6 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
         }
 
-        Item { Layout.fillWidth: true }
+        Item { Layout.fillWidth: true }         // 弹性占位（"弹簧"）：吃掉剩余宽度，让前面的内容保持靠左
     }
 }
